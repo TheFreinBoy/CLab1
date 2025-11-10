@@ -1,6 +1,9 @@
 #include "kernel/vga_shell.h"
 
 static int in_screensaver = 0;
+static unsigned long idle_counter = 0;
+#define IDLE_THRESHOLD 100000000  
+
 static void screensaver_init(void);
 
 typedef unsigned char  u8;
@@ -430,12 +433,27 @@ void kernel_entry(void) {
     shell_prompt();  //">"
 
     while (1) {
-        if (!keyboard_has_data())
+        if (!keyboard_has_data()) {
+            idle_counter++;
+
+            if (idle_counter > IDLE_THRESHOLD) {
+                vga_puts("\nIdle timeout reached. Starting screensaver...\n");
+                in_screensaver = 1;
+                screensaver_init(); 
+                in_screensaver = 0;
+                idle_counter = 0; 
+                vga_clear();
+                shell_prompt();
+            }
+
             continue;
+        }
+
+        idle_counter = 0;
 
         unsigned char scancode = inb(0x60);
         if (scancode & 0x80)
-            continue; 
+            continue;
 
         char c = keymap[scancode];
         if (!c)
@@ -451,7 +469,7 @@ void kernel_entry(void) {
         else if (c == '\n' || c == '\r') {
             vga_newline();
             linebuf[linepos] = '\0';
-            shell_run_command(linebuf);  
+            shell_run_command(linebuf);
             linepos = 0;
             shell_prompt();
         }
@@ -463,6 +481,7 @@ void kernel_entry(void) {
             }
         }
     }
+
 }
 
 typedef struct {
